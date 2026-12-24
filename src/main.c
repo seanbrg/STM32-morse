@@ -1,37 +1,52 @@
 /*
- * main.c — Milestone 1: no peripherals, just proof that startup works.
+ * main.c — Milestone 2: blink the user LED (LD4 on PA5) with a busy-wait delay.
  *
- * Things to check in GDB:
- *   - `p magic`   should print 0xC0FFEE42. If it prints 0 or garbage,
- *                 the .data copy in Reset_Handler is broken.
- *   - `p counter` should start at 0 (.bss zeroed) and increase each time
- *                 you `continue` and Ctrl-C.
+ * Flow:
+ *   1. Switch on GPIOA's clock (RCC_IOPENR).
+ *   2. Make PA5 an output (GPIOA_MODER).
+ *   3. Forever: toggle the LED (GPIOA_BSRR), then waste time in a loop.
+ *
+ * The delay loop is deliberately crude. Its timing depends on the CPU
+ * clock (12 MHz after reset) AND on how the compiler translates the loop
+ * (-O0 vs -O2). Milestone 5 replaces it with a hardware timer.
  */
 #include <stdint.h>
+#include "gpio.h"
 
-/* .data: initialised global. Its initial value is stored in flash and
-   copied to RAM by Reset_Handler. */
+/* Kept from Milestone 1: proves Reset_Handler copied .data correctly. */
 volatile uint32_t magic = 0xC0FFEE42;
 
-/* .bss: zero-initialised global. It takes no flash space.
-   `volatile` makes the compiler really perform every read and write. Without it,
-   -O2 may optimise the loop down to nothing. Try both and compare `make disasm`. */
-volatile uint32_t counter;
+/* Counts blinks so you can watch it in GDB: `p blink_count`. */
+volatile uint32_t blink_count;
+
+/* Roughly how many loop iterations make ~0.5 s at 12 MHz with -O0.
+ * Each iteration costs about a dozen instructions (load i, add, store,
+ * compare, branch...), so 12,000,000 cycles/s / ~12 ≈ 1,000,000 per second.
+ * This is an estimate: time 10 blinks and adjust it. */
+#define DELAY_COUNT  500000u
+
+static void delay(uint32_t count)
+{
+    /* `volatile` forces the compiler to keep every increment of i.
+     * Without it, -O2 sees a loop with no visible effect and deletes it,
+     * and then the LED toggles so fast it just looks dimly lit. */
+    for (volatile uint32_t i = 0; i < count; i++) {
+        /* do nothing: just burn CPU cycles */
+    }
+}
 
 int main(void)
 {
-    /* Reading `magic` here keeps it alive: --gc-sections would otherwise drop
-       an unreferenced variable. It also acts as a self-test. If the .data copy
-       failed, we park in this loop, and halting in GDB shows you're here. */
-    if (magic != 0xC0FFEE42)
-    {
-        while (1)
-        {
-        }
+    if (magic != 0xC0FFEE42) {
+        while (1) { }   /* .data copy failed. Halt in GDB and you'll be here. */
     }
 
-    while (1)
-    {
-        counter++;
+    gpio_porta_enable();                        /* step 1: power on GPIOA */
+    gpio_set_mode(LED_PIN, GPIO_MODE_OUTPUT);   /* step 2: PA5 = output   */
+
+    while (1) {                                 /* step 3: blink forever  */
+        gpio_toggle(LED_PIN);
+        blink_count++;
+        delay(DELAY_COUNT);
     }
 }
