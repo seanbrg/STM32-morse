@@ -1,0 +1,3 @@
+build/
+# OpenOCD source checkout (separate git repo; better kept outside this project)
+openocd/
