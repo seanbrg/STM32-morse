@@ -95,6 +95,12 @@ void USART2_IRQHandler(void)
     }
 }
 
+bool uart_rx_pending(void)
+{
+    /* head != tail means unread bytes are waiting. This only reads, so it's safe from main. */
+    return rx_buf.head != rx_buf.tail;
+}
+
 bool uart_getc(uint8_t *byte)
 {
     /* Called from main: never waits. It returns false right away if nothing arrived. */

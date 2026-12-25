@@ -21,7 +21,8 @@ void uart_init(void);                 /* clocks, pins, baud, enable          */
 void uart_putc(char c);               /* send one byte (waits until ready)   */
 void uart_puts(const char *s);        /* send a string; "\n" becomes "\r\n"  */
 void uart_put_u32(uint32_t value);    /* send a number in decimal            */
-bool uart_getc(uint8_t *byte);        /* non-blocking: true + byte if one was
+bool uart_rx_pending(void);          /* true if received bytes are waiting  */
+bool uart_getc(uint8_t *byte);       /* non-blocking: true + byte if one was
                                          received, false if nothing waiting  */
 
 #endif /* UART_H */

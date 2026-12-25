@@ -51,6 +51,7 @@
  * and TIM3, sit on the APB bus and are switched on here instead. */
 #define RCC_APBENR1 REG32(RCC_BASE + 0x3C)
 #define RCC_APBENR1_USART2EN (1u << 17)
+#define RCC_APBENR1_TIM3EN (1u << 1)
 
 /* ======================================================================
  * GPIOA: general-purpose I/O, port A.          RM0490 §8, base 0x5000 0000
@@ -130,6 +131,49 @@
 #define USART_ICR_ORECF (1u << 3) /* write 1: clear the overrun flag */
 
 /* ======================================================================
+ * TIM3: general-purpose timer (16-bit).        RM0490 §18, base 0x4000 0400
+ * A hardware counter. Its input clock (12 MHz) goes through a prescaler, and
+ * the counter counts the slowed-down ticks from 0 up to ARR, then wraps to 0
+ * and sets UIF (the "update event"). That counting happens in hardware, so the
+ * timing is exact no matter what the CPU is doing.
+ *
+ *   12 MHz ─► PSC (÷ PSC+1) ─► tick ─► CNT: 0,1,2..ARR ─► wrap: UIF=1 ─► IRQ 16
+ *
+ *   period = (PSC + 1) * (ARR + 1) / 12,000,000 seconds
+ * ====================================================================== */
+#define TIM3_BASE 0x40000400u
+
+/* CR1: control register 1.                      §18.4.1, offset 0x00 */
+#define TIM3_CR1 REG32(TIM3_BASE + 0x00)
+#define TIM_CR1_CEN (1u << 0) /* counter enable: 1 = counting, 0 = stopped */
+
+/* DIER: DMA/interrupt enable register.          offset 0x0C */
+#define TIM3_DIER REG32(TIM3_BASE + 0x0C)
+#define TIM_DIER_UIE (1u << 0) /* request an interrupt on every update event */
+
+/* SR: status register.                          offset 0x10
+ * The flags are "rc_w0": the hardware sets them, and you clear one by writing 0
+ * to it. Writing 1 has no effect, so `TIM3_SR = ~TIM_SR_UIF;` clears
+ * ONLY UIF and leaves any other flag alone. */
+#define TIM3_SR REG32(TIM3_BASE + 0x10)
+#define TIM_SR_UIF (1u << 0) /* update interrupt flag: the counter wrapped */
+
+/* EGR: event generation register.               offset 0x14, write-only
+ * Writing UG forces an update event by software: the counter restarts and the
+ * PSC/ARR values are loaded into the "real" (shadow) registers right away.
+ * Side effect: it also sets UIF, so clear UIF afterwards. */
+#define TIM3_EGR REG32(TIM3_BASE + 0x14)
+#define TIM_EGR_UG (1u << 0)
+
+/* CNT / PSC / ARR: counter, prescaler, auto-reload.  offsets 0x24 / 0x28 / 0x2C
+ * All 16-bit on TIM3 (0..65535).
+ *   PSC: the timer clock is divided by (PSC + 1)
+ *   ARR: the counter counts 0..ARR, so the period is (ARR + 1) ticks */
+#define TIM3_CNT REG32(TIM3_BASE + 0x24)
+#define TIM3_PSC REG32(TIM3_BASE + 0x28)
+#define TIM3_ARR REG32(TIM3_BASE + 0x2C)
+
+/* ======================================================================
  * NVIC: nested vectored interrupt controller.   PM0223 (Cortex-M0+ manual)
  * Part of the Arm CPU core itself, not an ST peripheral, so its address is
  * the same on every Cortex-M0+ chip. It decides which interrupts may reach
@@ -144,6 +188,7 @@
 #define NVIC_ISER REG32(0xE000E100u)
 
 /* IRQ numbers: position in the vector table minus 16 (RM0490 vector table). */
+#define TIM3_IRQn 16u
 #define USART2_IRQn 28u
 
 #endif /* REGS_H */

@@ -1,35 +1,34 @@
 /*
- * main.c — Milestone 4: interrupt-driven UART receive with echo.
+ * main.c — Milestone 5: hardware timer for the LED, sleep when idle.
  *
  * Open a terminal:   picocom -b 115200 /dev/ttyACM0   (exit: Ctrl-A Ctrl-X)
- * Type: every character comes back (echo) while LD4 keeps blinking.
+ * Type a message and press Enter; LD4 blinks at exactly 1 Hz the whole time.
  *
- * WHAT CHANGED SINCE MILESTONE 3
- * The old loop spent ~0.5 s stuck inside delay(), and nothing else could happen
- * during that time. Now the main loop never blocks. Each pass it:
- *   1. empties whatever the ISR has put in the receive buffer (echoing it), then
- *   2. counts one "tick", and toggles the LED every BLINK_LOOPS passes.
- * Characters arrive by INTERRUPT at any moment, even in the middle of step 2.
- * The ISR stores them, and step 1 picks them up on the next pass.
+ * WHAT CHANGED SINCE MILESTONE 4
+ * - The LED is no longer timed by counting loop passes. TIM3 interrupts every
+ *   500 ms (exactly), and its handler toggles the LED. See timer.c.
+ * - main contains NO timing code at all. It handles UART input, then puts the
+ *   CPU to sleep with `wfi` until the next interrupt (a received byte or a
+ *   timer tick) wakes it up.
  *
- * Counting loop passes is still a crude way to keep time. Milestone 5 replaces
- * it with a hardware timer.
+ * Everything is now driven by interrupts:
+ *     USART2 IRQ ──► ring buffer ──► main (collects the message)
+ *     TIM3 IRQ   ──► toggles the LED every 500 ms
+ *     main       ──► sleeps (wfi) whenever there's nothing to do
  */
 #include <stdint.h>
 #include "gpio.h"
+#include "timer.h"
 #include "uart.h"
 
 /* Kept from Milestone 1: proves Reset_Handler copied .data correctly. */
 volatile uint32_t magic = 0xC0FFEE42;
 
-/* Counters you can inspect in GDB: `p blink_count`, `p rx_count`. */
-volatile uint32_t blink_count;
+/* Counters you can inspect in GDB: `p rx_count`, `p wakeups`, `p timer_updates`. */
 volatile uint32_t rx_count;
+volatile uint32_t wakeups;
 
-/* Main-loop passes between LED toggles. One pass with an empty buffer costs
- * a few dozen cycles at -O0, so this gives roughly 0.5 s at 12 MHz. It's a rough
- * estimate; tune it by eye. */
-#define BLINK_LOOPS 60000u
+#define LED_PERIOD_MS 500u   /* toggle every 500 ms → one full blink per second */
 
 static void echo(uint8_t c)
 {
@@ -44,6 +43,27 @@ static void echo(uint8_t c)
     }
 }
 
+/* Sleep until an interrupt arrives, WITHOUT missing one that arrives just before.
+ *
+ * The naive version has a race:
+ *     if (!uart_rx_pending())   // buffer empty...
+ *         <-- a byte arrives HERE: the ISR runs and stores it -->
+ *         wfi;                  // ...sleep anyway: the byte waits up to 500 ms
+ *
+ * The fix: disable interrupts (cpsid i), check, then wfi. A pending interrupt
+ * still WAKES the CPU from wfi even while interrupts are disabled; it just
+ * doesn't run its handler yet. After cpsie i, the handler runs immediately.
+ * So no byte can slip in between the check and the sleep. */
+static void sleep_until_interrupt(void)
+{
+    __asm volatile("cpsid i" ::: "memory");   /* PRIMASK = 1: hold off interrupts  */
+    if (!uart_rx_pending())
+    {
+        __asm volatile("wfi");                /* sleep until an interrupt is pending */
+    }
+    __asm volatile("cpsie i" ::: "memory");   /* PRIMASK = 0: pending handler runs now */
+}
+
 int main(void)
 {
     if (magic != 0xC0FFEE42)
@@ -56,45 +76,42 @@ int main(void)
     gpio_porta_enable();
     gpio_set_mode(LED_PIN, GPIO_MODE_OUTPUT);
 
-    uart_init(); /* from here on, received bytes arrive by interrupt */
-    uart_puts("\n=== STM32C031 Morse transmitter ===\n");
-    uart_puts("Milestone 4: type something, it will be echoed back\n> ");
+    uart_init();                  /* received bytes now arrive by interrupt   */
+    timer_init(LED_PERIOD_MS);    /* the LED now blinks by interrupt          */
 
-    uint32_t loops = 0;
+    uart_puts("\n=== STM32C031 Morse transmitter ===\n");
+    uart_puts("Milestone 5: LED timed by TIM3. Type a message + Enter\n> ");
+
     uint8_t c;
     char message[64];
     uint32_t len = 0;
 
     while (1)
     {
-        /* 1. Drain the receive buffer. `while`, not `if`: if several bytes
-         *    arrived (a paste), handle all of them now. */
-
+        /* 1. Drain the receive buffer (everything the USART ISR stored). */
         while (uart_getc(&c))
         {
+            rx_count++;
             if (c == '\r')
-            {                        // end of a word
-                message[len] = '\0'; // terminate the string
+            {                        /* Enter: end of the message */
+                message[len] = '\0'; /* terminate the string */
                 uart_puts("\nmessage: ");
                 uart_puts(message);
                 uart_puts(" (");
                 uart_put_u32(len);
-                uart_puts(" letters)\n");
-                len = 0; // start the next word
+                uart_puts(" letters)\n> ");
+                len = 0;             /* start the next message */
             }
             else if (len < sizeof(message) - 1)
             {
-                message[len++] = (char)c; // add the letter to the message
-                echo((char)c);            // show the letter as you type it
+                message[len++] = (char)c; /* add the letter to the message */
+                echo(c);                  /* show the letter as you type it */
             }
         }
 
-        /* 2. Software "timer" for the LED. It doesn't block: one count per pass. */
-        if (++loops >= BLINK_LOOPS)
-        {
-            loops = 0;
-            gpio_toggle(LED_PIN);
-            blink_count++;
-        }
+        /* 2. Nothing left to do: sleep until the next interrupt.
+         *    No LED code here any more. TIM3_IRQHandler does it. */
+        sleep_until_interrupt();
+        wakeups++;
     }
 }
