@@ -1,5 +1,5 @@
 # debug.gdb — loaded by `make gdb` (gdb-multiarch -x debug.gdb build/fw.elf)
-# (This isn't named .gdbinit, so GDB's auto-load safe-path doesn't get in the way.)
+# Named debug.gdb rather than .gdbinit to avoid GDB's auto-load safe-path restrictions.
 
 # Connect to the GDB server started by `make openocd` (port 3333).
 target extended-remote :3333
@@ -9,8 +9,7 @@ monitor reset halt
 load
 break main
 
-# `reload`: after editing code, run `make` in another terminal, then type
-# `reload` here. This reflashes and restarts without leaving GDB.
+# `reload`: after rebuilding with `make`, reflash and restart without leaving GDB.
 define reload
   monitor reset halt
   load
@@ -28,7 +27,7 @@ document vt
 Show the first 16 words of the vector table (SP, Reset, NMI, HardFault, ...).
 end
 
-# Stop at the reset vector first, so you can step through Reset_Handler
-# and watch .data/.bss get initialised. Type `continue` to reach main.
+# Stop at Reset_Handler first so start-up (.data copy, .bss zeroing) can be
+# stepped through; `continue` proceeds to main.
 break Reset_Handler
 continue

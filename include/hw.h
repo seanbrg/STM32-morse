@@ -9,8 +9,8 @@
  *
  * Every readable name is just another name for an official one: the format is
  *     #define READABLE_NAME     OFFICIAL_NAME     // what it means
- * so they compile to exactly the same thing. If you're ever unsure what a
- * readable name really does, look up its official name in RM0490.
+ * so they compile to exactly the same thing. The official name is the one to
+ * search for in RM0490.
  *
  * Acronym building blocks (to decode the official names):
  *   EN = enable   IE = interrupt enable   F = flag   CF = clear flag
@@ -77,7 +77,7 @@
 #define TIMER3_INTERRUPTS           TIM3_DIER     /* which events raise an interrupt           */
 #define TIMER_INTERRUPT_ON_WRAP     TIM_DIER_UIE  /*   bit: interrupt when the counter wraps   */
 
-#define TIMER3_STATUS               TIM3_SR       /* status flags: clear by writing 0!         */
+#define TIMER3_STATUS               TIM3_SR       /* status flags: cleared by writing 0        */
 #define TIMER_STATUS_WRAPPED        TIM_SR_UIF    /*   flag: the counter wrapped               */
 
 #define TIMER3_FORCE_EVENT          TIM3_EGR      /* write-only: trigger events by software    */

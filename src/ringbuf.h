@@ -13,8 +13,8 @@
  * WHY THIS NEEDS NO LOCKS (single producer, single consumer):
  *   Only the ISR ever writes `head`, and only main ever writes `tail`. Each side
  *   just READS the other's index. On a 32-bit CPU, reading or writing an aligned
- *   32-bit value is a single instruction, so nobody can ever see half an update.
- *   If BOTH sides wrote the same index, you'd need to disable interrupts around
+ *   32-bit value is a single instruction, so a partial update is never visible.
+ *   If both sides wrote the same index, interrupts would have to be disabled around
  *   the update (cpsid i / cpsie i). The M0+ has no LDREX/STREX atomic instructions.
  */
 #ifndef RINGBUF_H

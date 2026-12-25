@@ -1,7 +1,9 @@
 # Glossary
 
-Terms used in this project, grouped by the milestone that introduces them.
-Add new terms as you go, starting with Milestone 5 (timers).
+Definitions of the hardware, toolchain and firmware terms used in this
+project, grouped by subsystem. Official register and bit names follow
+RM0490 (STM32C0 reference manual); readable aliases are defined in
+`include/hw.h`.
 
 ## Chip and memory
 | Term | Meaning |
@@ -18,7 +20,7 @@ Add new terms as you go, starting with Milestone 5 (timers).
 | **`volatile`** | Tells the compiler the value can change behind its back, so every read and write really happens. |
 | **Peripheral** | A hardware block next to the CPU: GPIO, USART, timer, RCC… |
 
-## Startup (Milestone 1)
+## Start-up and memory layout
 | Term | Meaning |
 |---|---|
 | **Vector table** | List of addresses at the start of flash: initial SP, Reset_Handler, then one handler per exception or interrupt. |
@@ -41,7 +43,7 @@ Add new terms as you go, starting with Milestone 5 (timers).
 | **picocom** | Serial terminal on the PC. It shows only what the board sends (no local echo). |
 | **Virtual COM port** | `/dev/ttyACM0`: USART2 on the board, reached over USB through the ST-LINK. |
 
-## Clocks and GPIO (Milestone 2)
+## Clocks and GPIO
 | Term | Meaning |
 |---|---|
 | **RCC** | Reset and clock control: switches each peripheral's clock on or off. Everything starts off. |
@@ -56,7 +58,7 @@ Add new terms as you go, starting with Milestone 5 (timers).
 | **Atomic** | Happens as one indivisible action, so it can't be interrupted halfway. |
 | **Busy-wait / delay loop** | Wasting CPU cycles in a loop to pass time. The timing is imprecise and depends on the compiler. |
 
-## UART (Milestone 3)
+## UART
 | Term | Meaning |
 |---|---|
 | **UART / USART** | Hardware that sends and receives bytes one bit at a time. USART2 is wired to the ST-LINK. |
@@ -71,7 +73,7 @@ Add new terms as you go, starting with Milestone 5 (timers).
 | **Polling** | Reading a flag in a loop until it's ready. Simple, but wastes CPU time. |
 | **`\r` / `\n`** | Carriage return (back to column 0 of the same line) / line feed (down one line). |
 
-## Interrupts (Milestone 4)
+## Interrupts
 | Term | Meaning |
 |---|---|
 | **Interrupt / IRQ** | Hardware makes the CPU pause `main` and run a handler. IRQ = interrupt request. |
@@ -91,3 +93,27 @@ Add new terms as you go, starting with Milestone 5 (timers).
 | **Producer / consumer** | Who writes (the USART handler) and who reads (`main`). |
 | **Blocking** | Code that waits and can't do anything else in the meantime. |
 | **Overrun vs dropped** | Overrun: the *handler* was too slow (hardware lost the byte). Dropped: *main* was too slow (the buffer was full). |
+
+## Timers
+| Term | Meaning |
+|---|---|
+| **TIM3** | 16-bit general-purpose timer used for Morse element timing. |
+| **Prescaler (PSC)** | Divides the timer clock: tick rate = clock / (PSC + 1). 11999 gives 1 ms ticks from 12 MHz. |
+| **Counter (CNT)** | Increments once per tick, in hardware. |
+| **Auto-reload (ARR)** | Wrap value: the counter counts 0..ARR (ARR + 1 ticks), then restarts. ARR = 0 blocks the counter. |
+| **Update event / UIF** | The counter wrapping; it sets UIF (update interrupt flag), cleared by writing 0 to it. |
+| **UIE** | Update interrupt enable, bit 0 in DIER: request an interrupt on each update event. |
+| **UG** | Update generation, bit 0 in EGR: forces an update so a new PSC takes effect immediately. |
+| **Buffered (preload) register** | A register whose new value only takes effect at the next update event (PSC always; ARR when ARPE = 1). |
+| **wfi** | "Wait for interrupt": sleeps the core until an interrupt is pending. |
+| **PRIMASK / cpsid / cpsie** | Global interrupt mask, set by `cpsid i` and cleared by `cpsie i`. |
+| **Lost wakeup** | A race in which an event arrives between checking for work and sleeping, so it is not handled until the next interrupt. |
+
+## Morse code
+| Term | Meaning |
+|---|---|
+| **Unit** | The duration of a dot; every other element is a multiple of it. |
+| **Element timing** | Dot 1 unit, dash 3 units, gap within a letter 1 unit, between letters 3 units, between words 7 units. |
+| **WPM** | Words per minute; unit = 1200 / WPM ms (12 WPM gives 100 ms). |
+| **State machine** | The logic in `morse_timer_tick()`, run on each timer expiry to select the next element and its duration. |
+| **Morse queue** | Ring buffer between `main` (producer) and the timer interrupt (consumer). |

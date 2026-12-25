@@ -1,8 +1,8 @@
 /*
  * ringbuf.c — single-producer / single-consumer circular buffer.
  *
- * This file has no hardware dependencies, so you could compile and unit-test
- * it on your PC with plain gcc (see the stretch goals in Milestone 8).
+ * This file has no hardware dependencies and can be compiled and unit-tested
+ * on a host machine with a native compiler.
  */
 #include "ringbuf.h"
 

@@ -1,9 +1,9 @@
 /*
  * uart.c — USART2 driver.
- *   TX: polled (Milestone 3). The CPU waits for TXE before each byte.
- *   RX: interrupt-driven (Milestone 4). The hardware interrupts the CPU when a
- *       byte arrives, USART2_IRQHandler stores it in a ring buffer, and main
- *       collects it whenever it's ready. Nobody ever waits for input.
+ *   TX: polled. The CPU waits for TXE before writing each byte.
+ *   RX: interrupt-driven. Each received byte raises an interrupt;
+ *       USART2_IRQHandler stores it in a ring buffer, from which the
+ *       application reads it without ever blocking on input.
  */
 #include "uart.h"
 #include "gpio.h"
@@ -14,8 +14,8 @@
  * `static` = private to this file: main can only reach it via uart_getc(). */
 static ringbuf_t rx_buf;
 
-/* Error counters: not needed for operation, but great to inspect in GDB
- * (`p uart_rx_overruns`). Non-zero values mean bytes were lost. */
+/* Diagnostic counters, readable from GDB (`p uart_rx_overruns`).
+ * Non-zero values indicate lost bytes. */
 volatile uint32_t uart_rx_overruns;   /* hardware: byte arrived before RDR was read   */
 volatile uint32_t uart_rx_dropped;    /* software: ring buffer was full               */
 
@@ -49,7 +49,7 @@ void uart_init(void)
     UART2_BAUD_DIVIDER = UART_BAUD_DIVIDER_VALUE;
 
     /* 4. Turn it on. The defaults in CR1/CR2 already mean 8 data bits, no parity,
-     *    1 stop bit, and oversampling by 16, so we only set the enable bits.
+     *    1 stop bit, and oversampling by 16, so only the enable bits are set.
      *    RXNEIE: "raise an interrupt whenever RXNE (a byte arrived) is set".
      *    This also fires on ORE (overrun), which the handler must clear. */
     UART2_CONTROL = UART_TX_ENABLE | UART_RX_ENABLE | UART_RX_INTERRUPT_ENABLE | UART_ENABLE;
@@ -65,12 +65,12 @@ void uart_init(void)
  * The name must match the vector table in startup.c EXACTLY (slot 16 + 28).
  * This definition replaces the weak alias to Default_Handler.
  *
- * The hardware calls this, never your code. When it runs, the CPU has already
- * saved r0-r3, r12, lr, pc and xPSR on the stack, so it's an ordinary C function.
+ * Invoked by hardware only, never called directly. On entry the CPU has already
+ * saved r0-r3, r12, lr, pc and xPSR on the stack, so it is an ordinary C function.
  *
  * Rules for interrupt handlers:
  *   - Be FAST: grab the data, store it, and leave. No printing and no delays.
- *   - Clear the cause, or the interrupt fires again as soon as you return.
+ *   - Clear the cause, or the interrupt fires again immediately on return.
  */
 void USART2_IRQHandler(void)
 {
@@ -78,8 +78,8 @@ void USART2_IRQHandler(void)
     uint32_t isr = UART2_STATUS;
 
     /* Overrun: a new byte arrived while the old one was still in RDR, and the new
-     * one was lost. ORE is NOT cleared by reading RDR; we must write ORECF.
-     * Forget this and the handler runs again forever (try it, as an experiment!). */
+     * one was lost. ORE is not cleared by reading RDR; it must be cleared by
+     * writing ORECF. Left set, it re-triggers this handler continuously. */
     if (isr & UART_STATUS_OVERRUN) {
         UART2_CLEAR_FLAGS = UART_CLEAR_OVERRUN;
         uart_rx_overruns++;
@@ -90,14 +90,14 @@ void USART2_IRQHandler(void)
     if (isr & UART_STATUS_RX_READY) {
         uint8_t byte = (uint8_t)UART2_RX_DATA;
         if (!ringbuf_put(&rx_buf, byte)) {
-            uart_rx_dropped++;          /* main isn't keeping up: buffer full */
+            uart_rx_dropped++;          /* consumer too slow: buffer full      */
         }
     }
 }
 
 bool uart_rx_pending(void)
 {
-    /* head != tail means unread bytes are waiting. This only reads, so it's safe from main. */
+    /* head != tail means unread bytes are waiting. It only reads, so it is safe to call from main. */
     return rx_buf.head != rx_buf.tail;
 }
 
@@ -123,7 +123,7 @@ void uart_putc(char c)
 
 void uart_puts(const char *s)
 {
-    /* A C string ends with a '\0' byte, so keep going until we reach it. */
+    /* Send characters up to the terminating '\0'. */
     while (*s != '\0') {
         /* Terminals need "\r\n": \r = carriage return (back to column 0),
          * \n = line feed (down one line). Sending only \n makes text
@@ -138,12 +138,12 @@ void uart_puts(const char *s)
 
 void uart_put_u32(uint32_t value)
 {
-    /* No printf here (we link with -nostdlib), so convert the number by hand.
+    /* No printf is available (linked with -nostdlib), so convert manually.
      * Repeated % 10 gives the digits in REVERSE order (least significant first),
      * so collect them in a buffer and send them backwards.
      *
      * Note: the M0+ has no divide instruction. `/` and `%` call __aeabi_uidiv
-     * from libgcc (that's why the Makefile links -lgcc). That's fine here, but
+     * from libgcc (hence -lgcc in the Makefile). This is acceptable here, but
      * avoid it in time-critical interrupt handlers. */
     char buf[10];                     /* 2^32 - 1 = 4294967295 is 10 digits */
     uint32_t n = 0;

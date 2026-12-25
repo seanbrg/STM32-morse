@@ -8,21 +8,20 @@ void gpio_porta_enable(void)
 {
     /* Set GPIOAEN (bit 0) and leave the other ports' bits unchanged.
      *   |=  means "read the register, OR in the bit, write it back".
-     * Until this runs, writes to any GPIOA register are ignored.
-     * (Experiment: comment this line out and look at GPIOA_MODER in GDB.) */
+     * Until this runs, writes to any GPIOA register are ignored. */
     CLOCK_ENABLE_GPIO |= CLOCK_GPIOA;
 
     /* Read it back once. Right after a clock is enabled, the peripheral may
      * need a couple of cycles before it responds. A read of the same register
-     * is a common, cheap way to make sure the write has finished before we
-     * touch GPIOA. (Some STM32 errata recommend exactly this.) */
+     * is a common, cheap way to ensure the write has completed before GPIOA
+     * is accessed. (Some STM32 errata recommend exactly this.) */
     (void)CLOCK_ENABLE_GPIO;
 }
 
 void gpio_set_mode(uint32_t pin, uint32_t mode)
 {
     /* Each pin owns 2 bits in MODER, starting at bit 2*pin.
-     * For PA5: shift = 10, so we edit bits 11:10.
+     * For PA5: shift = 10, so bits 11:10 are modified.
      *
      * Read-modify-write in three steps:
      *   1. read the whole register

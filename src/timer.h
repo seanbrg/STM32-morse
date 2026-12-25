@@ -1,9 +1,9 @@
 /*
- * timer.h — TIM3 as a periodic interrupt (Milestone 5).
+ * timer.h — TIM3 as a restartable one-shot millisecond timer.
  *
- * The timer ticks once per millisecond and interrupts every `period_ms` ticks.
- * For now the interrupt toggles the LED. In Milestone 6 it will drive the
- * Morse dot/dash/gap timing instead.
+ * The timer ticks once per millisecond. timer_start_ms(n) means "interrupt me
+ * in n ms". Each time it fires, the handler calls morse_timer_tick(), which
+ * decides the next Morse element and restarts the timer for that element's length.
  */
 #ifndef TIMER_H
 #define TIMER_H
@@ -13,11 +13,13 @@
 /* TIM3's input clock is PCLK = 12 MHz after reset (the same clock as USART2). */
 #define TIMER_CLOCK_HZ 12000000u
 #define TIMER_TICK_HZ  1000u            /* 1 tick = 1 ms */
+#define TIMER_MAX_MS   65536u           /* TIMER3_PERIOD is 16-bit         */
 
-/* Updated by the timer interrupt: `p timer_updates` in GDB. */
+/* Counts timer interrupts: `p timer_updates` in GDB. */
 extern volatile uint32_t timer_updates;
 
-void timer_init(uint32_t period_ms);    /* 1..65536 ms (ARR is 16-bit)      */
-void timer_set_period(uint32_t period_ms);
+void timer_init(void);                  /* configure without starting      */
+void timer_start_ms(uint32_t ms);       /* (re)start: interrupt in `ms` ms (min 2) */
+void timer_stop(void);                  /* stop counting, so no more interrupts */
 
 #endif /* TIMER_H */

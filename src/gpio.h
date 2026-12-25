@@ -2,8 +2,8 @@
  * gpio.h — minimal GPIO driver for port A.
  *
  * `pin` is the pin number 0..15 (e.g. 5 for PA5, the user LED LD4).
- * Only port A is supported for now. Later milestones need port C for the
- * button; extending this is a good exercise (hint: pass the port's base address).
+ * Only port A is currently supported. Supporting further ports (e.g. port C
+ * for the user button on PC13) requires passing the port base address.
  */
 #ifndef GPIO_H
 #define GPIO_H
@@ -15,7 +15,7 @@
 /* Values for a pin's 2-bit MODER field (RM0490 §8.5.1) */
 #define GPIO_MODE_INPUT   0u
 #define GPIO_MODE_OUTPUT  1u
-#define GPIO_MODE_AF      2u   /* alternate function: e.g. UART in Milestone 3 */
+#define GPIO_MODE_AF      2u   /* alternate function, e.g. USART2 on PA2/PA3 */
 #define GPIO_MODE_ANALOG  3u   /* reset default for most pins */
 
 void gpio_porta_enable(void);            /* turn on GPIOA's clock in RCC        */

@@ -1,5 +1,5 @@
 /*
- * uart.h — USART2 driver: polled TX (Milestone 3), interrupt-driven RX (Milestone 4).
+ * uart.h — USART2 driver: polled transmit, interrupt-driven receive.
  *
  * USART2 TX = PA2, RX = PA3, both on AF1, wired to the ST-LINK virtual COM
  * port. On the PC:  picocom -b 115200 /dev/ttyACM0   (exit: Ctrl-A Ctrl-X)
@@ -11,9 +11,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* The USART2 input clock is PCLK. After reset that's HSI48 / 4 = 12 MHz
- * (RM0490: HSIDIV reset value = divide by 4). If you change the system
- * clock later (Milestone 8), change this and BRR follows automatically. */
+/* The USART2 input clock is PCLK. After reset this is HSI48 / 4 = 12 MHz
+ * (RM0490: HSIDIV reset value = divide by 4). If the system clock is changed,
+ * update this value; the baud rate divider is derived from it. */
 #define UART_CLOCK_HZ  12000000u
 #define UART_BAUD      115200u
 

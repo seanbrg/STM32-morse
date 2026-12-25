@@ -2,7 +2,7 @@
  * regs.h — hand-written register definitions for the STM32C031C6.
  *
  * Every value here comes from RM0490 Rev 6 (the STM32C0 reference manual).
- * There's no HAL or CMSIS: this file is the only "library" we have.
+ * No HAL or CMSIS is used; this file is the sole hardware abstraction.
  *
  * HOW A REGISTER MACRO WORKS
  * --------------------------
@@ -22,8 +22,8 @@
  *
  * WHY `1u` AND NOT `1`?
  *   `1 << 31` on a signed int is undefined behaviour in C. The `u` suffix
- *   makes it unsigned, so every shift is well defined. It's a good habit for
- *   bit masks.
+ *   makes it unsigned, so every shift is well defined; all bit masks here
+ *   use unsigned constants.
  */
 #ifndef REGS_H
 #define REGS_H
@@ -64,7 +64,7 @@
  * 2 bits per pin; pin n uses bits [2n+1 : 2n].
  *   00 = input   01 = output   10 = alternate function   11 = analog
  * Reset value for port A is 0xEBFF FFFF: nearly everything is analog (11).
- * PA13/PA14 are the SWD debug pins GDB is using, so don't reconfigure them! */
+ * PA13/PA14 carry the SWD debug interface and must not be reconfigured. */
 #define GPIOA_MODER REG32(GPIOA_BASE + 0x00)
 
 /* ODR: output data register.                    §8.5.6, offset 0x14
@@ -75,8 +75,8 @@
 /* BSRR: bit set/reset register.                 §8.5.7, offset 0x18, write-only
  *   Bits 15:0  BSn: writing 1 sets pin n HIGH
  *   Bits 31:16 BRn: writing 1 sets pin n LOW   (bit 16+n)
- *   Writing 0 does nothing, so you can change one pin without touching others.
- *   It's a single write with no read, so it's atomic (safe even with interrupts). */
+ *   Writing 0 has no effect, so one pin can be changed without affecting others.
+ *   It is a single write with no read, so it is atomic (safe even with interrupts). */
 #define GPIOA_BSRR REG32(GPIOA_BASE + 0x18)
 
 /* AFRL / AFRH: alternate function low/high registers.   §8.5.9 / §8.5.10
@@ -104,17 +104,17 @@
 #define USART_CR1_UE (1u << 0)     /* USART enable: master on/off switch          */
 #define USART_CR1_RE (1u << 2)     /* receiver enable                             */
 #define USART_CR1_TE (1u << 3)     /* transmitter enable                          */
-#define USART_CR1_RXNEIE (1u << 5) /* RX-not-empty interrupt enable (Milestone 4) */
+#define USART_CR1_RXNEIE (1u << 5) /* RX-not-empty interrupt enable                */
 
 /* BRR: baud rate register.                      §26.8.5, offset 0x0C
  * With oversampling by 16 (the default): BRR = clock / baud. */
 #define USART2_BRR REG32(USART2_BASE + 0x0C)
 
 /* ISR: interrupt and status register.           §26.8.9, offset 0x1C, read-only
- * Status flags that the hardware sets and clears. We POLL these (read them in a loop). */
+ * Status flags set and cleared by hardware; polled by the transmit path. */
 #define USART2_ISR REG32(USART2_BASE + 0x1C)
 #define USART_ISR_ORE (1u << 3)  /* overrun: a byte arrived before RDR was read        */
-#define USART_ISR_RXNE (1u << 5) /* a received byte is waiting in RDR (M4)             */
+#define USART_ISR_RXNE (1u << 5) /* a received byte is waiting in RDR                  */
 #define USART_ISR_TC (1u << 6)   /* transmission complete: last bit has left the pin   */
 #define USART_ISR_TXE (1u << 7)  /* TDR empty: safe to write the next byte             */
 
@@ -124,7 +124,7 @@
 #define USART2_TDR REG32(USART2_BASE + 0x28)
 
 /* ICR: interrupt flag clear register.           §26.8.11, offset 0x20, write-only
- * Some ISR flags can't be cleared by reading. You clear them by writing 1 to
+ * Some ISR flags cannot be cleared by reading; they are cleared by writing 1 to
  * the matching bit here. ORE is one of them, and while it stays set it keeps
  * re-triggering the RX interrupt. */
 #define USART2_ICR REG32(USART2_BASE + 0x20)
@@ -152,7 +152,7 @@
 #define TIM_DIER_UIE (1u << 0) /* request an interrupt on every update event */
 
 /* SR: status register.                          offset 0x10
- * The flags are "rc_w0": the hardware sets them, and you clear one by writing 0
+ * The flags are "rc_w0": set by hardware, cleared by software writing 0
  * to it. Writing 1 has no effect, so `TIM3_SR = ~TIM_SR_UIF;` clears
  * ONLY UIF and leaves any other flag alone. */
 #define TIM3_SR REG32(TIM3_BASE + 0x10)
@@ -183,7 +183,7 @@
 
 /* ISER: interrupt set-enable register, 0xE000 E100.
  * Bit n = IRQ n. Writing 1 enables that IRQ, and writing 0 has NO effect,
- * so `NVIC_ISER = 1u << n;` is safe and doesn't disable the others.
+ * so `NVIC_ISER = 1u << n;` is safe and does not disable the others.
  * (Disabling goes through the separate ICER register at 0xE000 E180.) */
 #define NVIC_ISER REG32(0xE000E100u)
 

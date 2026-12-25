@@ -18,9 +18,9 @@ SIZE     := $(CROSS)size
 # GDB: gdb-multiarch or arm-none-eabi-gdb
 GDB      ?= gdb-multiarch
 
-# OpenOCD config. OpenOCD 0.12.0 (the apt package) has NO STM32C0 support;
-# you need an OpenOCD built from git (see README.md). That board file pulls in
-# interface/stlink.cfg + target/st/stm32c0x.cfg.
+# OpenOCD configuration. OpenOCD 0.12.0 (the distribution package) lacks STM32C0
+# support; a build from the upstream git repository is required. The board file
+# includes interface/stlink.cfg and target/st/stm32c0x.cfg.
 #   e.g.  make flash OPENOCD=/usr/local/bin/openocd
 OPENOCD        ?= openocd
 OPENOCD_ARGS   ?= -f board/st_nucleo_c0.cfg
@@ -32,15 +32,15 @@ OBJS := $(patsubst %.c,$(BUILD)/%.o,$(SRCS))
 # -ffreestanding: no hosted C library is assumed (main's signature etc.)
 # -ffunction-sections/-fdata-sections + --gc-sections: drop unused code
 # -fno-tree-loop-distribute-patterns: stop GCC from turning the copy/zero
-#     loops in Reset_Handler into calls to memcpy/memset (which we don't have!)
-# -g3 -O0       : best debugging experience while learning
+#     loops in Reset_Handler into calls to memcpy/memset (not linked)
+# -g3 -O0       : full debug information, no optimisation (accurate source stepping)
 CFLAGS  := -mcpu=cortex-m0plus -mthumb -std=c11 \
            -O0 -g3 -Wall -Wextra \
            -ffreestanding -ffunction-sections -fdata-sections \
            -fno-tree-loop-distribute-patterns \
            -Iinclude
 
-# -nostdlib  : don't link libc or crt0. Everything comes from us.
+# -nostdlib  : do not link libc or crt0; start-up code is in startup.c
 # -lgcc      : the compiler's helper routines (e.g. __aeabi_uidiv, since
 #              M0+ has no hardware divide instruction)
 LDFLAGS := -mcpu=cortex-m0plus -mthumb -T linker.ld \
