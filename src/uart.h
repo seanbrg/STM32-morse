@@ -1,5 +1,5 @@
 /*
- * uart.h — polled USART2 driver (Milestone 3).
+ * uart.h — USART2 driver: polled TX (Milestone 3), interrupt-driven RX (Milestone 4).
  *
  * USART2 TX = PA2, RX = PA3, both on AF1, wired to the ST-LINK virtual COM
  * port. On the PC:  picocom -b 115200 /dev/ttyACM0   (exit: Ctrl-A Ctrl-X)
@@ -8,6 +8,7 @@
 #ifndef UART_H
 #define UART_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /* The USART2 input clock is PCLK. After reset that's HSI48 / 4 = 12 MHz
@@ -20,5 +21,7 @@ void uart_init(void);                 /* clocks, pins, baud, enable          */
 void uart_putc(char c);               /* send one byte (waits until ready)   */
 void uart_puts(const char *s);        /* send a string; "\n" becomes "\r\n"  */
 void uart_put_u32(uint32_t value);    /* send a number in decimal            */
+bool uart_getc(uint8_t *byte);        /* non-blocking: true + byte if one was
+                                         received, false if nothing waiting  */
 
 #endif /* UART_H */

@@ -112,6 +112,7 @@
 /* ISR: interrupt and status register.           §26.8.9, offset 0x1C, read-only
  * Status flags that the hardware sets and clears. We POLL these (read them in a loop). */
 #define USART2_ISR REG32(USART2_BASE + 0x1C)
+#define USART_ISR_ORE (1u << 3)  /* overrun: a byte arrived before RDR was read        */
 #define USART_ISR_RXNE (1u << 5) /* a received byte is waiting in RDR (M4)             */
 #define USART_ISR_TC (1u << 6)   /* transmission complete: last bit has left the pin   */
 #define USART_ISR_TXE (1u << 7)  /* TDR empty: safe to write the next byte             */
@@ -120,5 +121,29 @@
  * Writing TDR starts sending a byte. Reading RDR takes a received byte. */
 #define USART2_RDR REG32(USART2_BASE + 0x24)
 #define USART2_TDR REG32(USART2_BASE + 0x28)
+
+/* ICR: interrupt flag clear register.           §26.8.11, offset 0x20, write-only
+ * Some ISR flags can't be cleared by reading. You clear them by writing 1 to
+ * the matching bit here. ORE is one of them, and while it stays set it keeps
+ * re-triggering the RX interrupt. */
+#define USART2_ICR REG32(USART2_BASE + 0x20)
+#define USART_ICR_ORECF (1u << 3) /* write 1: clear the overrun flag */
+
+/* ======================================================================
+ * NVIC: nested vectored interrupt controller.   PM0223 (Cortex-M0+ manual)
+ * Part of the Arm CPU core itself, not an ST peripheral, so its address is
+ * the same on every Cortex-M0+ chip. It decides which interrupts may reach
+ * the CPU. A peripheral raising an interrupt does nothing unless its line
+ * is enabled here too.
+ * ====================================================================== */
+
+/* ISER: interrupt set-enable register, 0xE000 E100.
+ * Bit n = IRQ n. Writing 1 enables that IRQ, and writing 0 has NO effect,
+ * so `NVIC_ISER = 1u << n;` is safe and doesn't disable the others.
+ * (Disabling goes through the separate ICER register at 0xE000 E180.) */
+#define NVIC_ISER REG32(0xE000E100u)
+
+/* IRQ numbers: position in the vector table minus 16 (RM0490 vector table). */
+#define USART2_IRQn 28u
 
 #endif /* REGS_H */

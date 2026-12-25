@@ -1,13 +1,23 @@
 /*
- * uart.c — USART2 transmit, polled (no interrupts yet).
- *
- * "Polled" means the CPU sits in a loop reading a status flag until the
- * hardware is ready. That's simple but wastes CPU time. Milestone 4 adds an
- * interrupt for receiving, so the CPU never has to wait for incoming data.
+ * uart.c — USART2 driver.
+ *   TX: polled (Milestone 3). The CPU waits for TXE before each byte.
+ *   RX: interrupt-driven (Milestone 4). The hardware interrupts the CPU when a
+ *       byte arrives, USART2_IRQHandler stores it in a ring buffer, and main
+ *       collects it whenever it's ready. Nobody ever waits for input.
  */
 #include "uart.h"
 #include "gpio.h"
 #include "regs.h"
+#include "ringbuf.h"
+
+/* The mailbox between the ISR (writer) and main (reader).
+ * `static` = private to this file: main can only reach it via uart_getc(). */
+static ringbuf_t rx_buf;
+
+/* Error counters: not needed for operation, but great to inspect in GDB
+ * (`p uart_rx_overruns`). Non-zero values mean bytes were lost. */
+volatile uint32_t uart_rx_overruns;   /* hardware: byte arrived before RDR was read   */
+volatile uint32_t uart_rx_dropped;    /* software: ring buffer was full               */
 
 #define UART_TX_PIN  2u   /* PA2 = USART2_TX on AF1 (datasheet AF table) */
 #define UART_RX_PIN  3u   /* PA3 = USART2_RX on AF1                      */
@@ -40,8 +50,55 @@ void uart_init(void)
 
     /* 4. Turn it on. The defaults in CR1/CR2 already mean 8 data bits, no parity,
      *    1 stop bit, and oversampling by 16, so we only set the enable bits.
-     *    RE (receiver) is switched on now too, ready for Milestone 4. */
-    USART2_CR1 = USART_CR1_TE | USART_CR1_RE | USART_CR1_UE;
+     *    RXNEIE: "raise an interrupt whenever RXNE (a byte arrived) is set".
+     *    This also fires on ORE (overrun), which the handler must clear. */
+    USART2_CR1 = USART_CR1_TE | USART_CR1_RE | USART_CR1_RXNEIE | USART_CR1_UE;
+
+    /* 5. Let the interrupt through to the CPU. RXNEIE makes the USART *request*
+     *    an interrupt, but the NVIC (inside the Cortex-M core) only passes it on
+     *    if IRQ 28 is enabled here. Interrupts are globally enabled after reset
+     *    (PRIMASK = 0), so nothing else is needed. */
+    NVIC_ISER = 1u << USART2_IRQn;
+}
+
+/* ---- Interrupt handler ------------------------------------------------
+ * The name must match the vector table in startup.c EXACTLY (slot 16 + 28).
+ * This definition replaces the weak alias to Default_Handler.
+ *
+ * The hardware calls this, never your code. When it runs, the CPU has already
+ * saved r0-r3, r12, lr, pc and xPSR on the stack, so it's an ordinary C function.
+ *
+ * Rules for interrupt handlers:
+ *   - Be FAST: grab the data, store it, and leave. No printing and no delays.
+ *   - Clear the cause, or the interrupt fires again as soon as you return.
+ */
+void USART2_IRQHandler(void)
+{
+    /* Read ISR once into a local variable, then test the copy. */
+    uint32_t isr = USART2_ISR;
+
+    /* Overrun: a new byte arrived while the old one was still in RDR, and the new
+     * one was lost. ORE is NOT cleared by reading RDR; we must write ORECF.
+     * Forget this and the handler runs again forever (try it, as an experiment!). */
+    if (isr & USART_ISR_ORE) {
+        USART2_ICR = USART_ICR_ORECF;
+        uart_rx_overruns++;
+    }
+
+    /* A byte is waiting. Reading RDR returns it AND clears RXNE, which is
+     * what stops this interrupt from firing again. */
+    if (isr & USART_ISR_RXNE) {
+        uint8_t byte = (uint8_t)USART2_RDR;
+        if (!ringbuf_put(&rx_buf, byte)) {
+            uart_rx_dropped++;          /* main isn't keeping up: buffer full */
+        }
+    }
+}
+
+bool uart_getc(uint8_t *byte)
+{
+    /* Called from main: never waits. It returns false right away if nothing arrived. */
+    return ringbuf_get(&rx_buf, byte);
 }
 
 void uart_putc(char c)
