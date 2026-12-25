@@ -7,7 +7,7 @@
  */
 #include "uart.h"
 #include "gpio.h"
-#include "regs.h"
+#include "hw.h"   /* readable register names (official ones in regs.h) */
 #include "ringbuf.h"
 
 /* The mailbox between the ISR (writer) and main (reader).
@@ -28,14 +28,14 @@ volatile uint32_t uart_rx_dropped;    /* software: ring buffer was full         
  * instead of always rounding down:
  *   (12,000,000 + 57,600) / 115,200 = 104.67 → 104
  *   actual baud = 12,000,000 / 104 = 115,385  (+0.16% error, well under ~2%) */
-#define UART_BRR_VALUE  ((UART_CLOCK_HZ + UART_BAUD / 2u) / UART_BAUD)
+#define UART_BAUD_DIVIDER_VALUE  ((UART_CLOCK_HZ + UART_BAUD / 2u) / UART_BAUD)
 
 void uart_init(void)
 {
     /* 1. Clocks: GPIOA (for the pins) and USART2 itself (APB bus). */
     gpio_porta_enable();
-    RCC_APBENR1 |= RCC_APBENR1_USART2EN;
-    (void)RCC_APBENR1;                     /* read back: make sure the clock is on */
+    CLOCK_ENABLE_PERIPHERALS |= CLOCK_UART2;
+    (void)CLOCK_ENABLE_PERIPHERALS;                     /* read back: make sure the clock is on */
 
     /* 2. Pins: hand PA2/PA3 over to the USART.
      *    Set the AF number BEFORE switching MODER to alternate function, so the
@@ -46,19 +46,19 @@ void uart_init(void)
     gpio_set_mode(UART_RX_PIN, GPIO_MODE_AF);
 
     /* 3. Baud rate. This must be set while UE = 0, which it still is. */
-    USART2_BRR = UART_BRR_VALUE;
+    UART2_BAUD_DIVIDER = UART_BAUD_DIVIDER_VALUE;
 
     /* 4. Turn it on. The defaults in CR1/CR2 already mean 8 data bits, no parity,
      *    1 stop bit, and oversampling by 16, so we only set the enable bits.
      *    RXNEIE: "raise an interrupt whenever RXNE (a byte arrived) is set".
      *    This also fires on ORE (overrun), which the handler must clear. */
-    USART2_CR1 = USART_CR1_TE | USART_CR1_RE | USART_CR1_RXNEIE | USART_CR1_UE;
+    UART2_CONTROL = UART_TX_ENABLE | UART_RX_ENABLE | UART_RX_INTERRUPT_ENABLE | UART_ENABLE;
 
     /* 5. Let the interrupt through to the CPU. RXNEIE makes the USART *request*
      *    an interrupt, but the NVIC (inside the Cortex-M core) only passes it on
      *    if IRQ 28 is enabled here. Interrupts are globally enabled after reset
      *    (PRIMASK = 0), so nothing else is needed. */
-    NVIC_ISER = 1u << USART2_IRQn;
+    INTERRUPT_ENABLE = 1u << IRQ_UART2;
 }
 
 /* ---- Interrupt handler ------------------------------------------------
@@ -75,20 +75,20 @@ void uart_init(void)
 void USART2_IRQHandler(void)
 {
     /* Read ISR once into a local variable, then test the copy. */
-    uint32_t isr = USART2_ISR;
+    uint32_t isr = UART2_STATUS;
 
     /* Overrun: a new byte arrived while the old one was still in RDR, and the new
      * one was lost. ORE is NOT cleared by reading RDR; we must write ORECF.
      * Forget this and the handler runs again forever (try it, as an experiment!). */
-    if (isr & USART_ISR_ORE) {
-        USART2_ICR = USART_ICR_ORECF;
+    if (isr & UART_STATUS_OVERRUN) {
+        UART2_CLEAR_FLAGS = UART_CLEAR_OVERRUN;
         uart_rx_overruns++;
     }
 
     /* A byte is waiting. Reading RDR returns it AND clears RXNE, which is
      * what stops this interrupt from firing again. */
-    if (isr & USART_ISR_RXNE) {
-        uint8_t byte = (uint8_t)USART2_RDR;
+    if (isr & UART_STATUS_RX_READY) {
+        uint8_t byte = (uint8_t)UART2_RX_DATA;
         if (!ringbuf_put(&rx_buf, byte)) {
             uart_rx_dropped++;          /* main isn't keeping up: buffer full */
         }
@@ -113,12 +113,12 @@ void uart_putc(char c)
      * shift register, which is sending it out bit by bit on PA2.
      * At 115200 baud one byte (start + 8 data + stop = 10 bits) takes
      * about 87 µs, roughly 1000 CPU cycles spent spinning here. */
-    while ((USART2_ISR & USART_ISR_TXE) == 0u) {
+    while ((UART2_STATUS & UART_STATUS_TX_READY) == 0u) {
         /* spin: this is "polling" */
     }
 
     /* Writing TDR clears TXE and starts the transmission. */
-    USART2_TDR = (uint8_t)c;
+    UART2_TX_DATA = (uint8_t)c;
 }
 
 void uart_puts(const char *s)
