@@ -38,6 +38,25 @@ void gpio_set_mode(uint32_t pin, uint32_t mode)
     GPIOA_MODER = moder;                     /*    write it back once    */
 }
 
+void gpio_set_af(uint32_t pin, uint32_t af)
+{
+    /* Same read-modify-write pattern as gpio_set_mode, but with 4 bits per pin.
+     * Pins 0..7 are in AFRL and pins 8..15 in AFRH.
+     * For PA2: shift = 8, so AF1 goes into bits 11:8 of AFRL. */
+    uint32_t shift = (pin % 8u) * 4u;
+    if (pin < 8u) {
+        uint32_t afr = GPIOA_AFRL;
+        afr &= ~(0xFu << shift);          /* clear this pin's 4 bits  */
+        afr |= (af & 0xFu) << shift;      /* set the AF number        */
+        GPIOA_AFRL = afr;
+    } else {
+        uint32_t afr = GPIOA_AFRH;
+        afr &= ~(0xFu << shift);
+        afr |= (af & 0xFu) << shift;
+        GPIOA_AFRH = afr;
+    }
+}
+
 void gpio_set(uint32_t pin)
 {
     /* BSRR low half (BS bits): writing a 1 drives the pin HIGH. */

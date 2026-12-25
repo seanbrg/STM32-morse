@@ -67,8 +67,17 @@ disasm: $(BUILD)/$(TARGET).elf
 	$(OBJDUMP) -d -S $< > $(BUILD)/$(TARGET).lst
 	@echo "Wrote $(BUILD)/$(TARGET).lst"
 
+# Only one program can own the ST-LINK. If `make openocd` is already running
+# (its command port 4444 answers), send the program command to THAT server.
+# Otherwise start a one-shot OpenOCD that flashes and exits.
 flash: $(BUILD)/$(TARGET).elf
-	$(OPENOCD) $(OPENOCD_ARGS) -c "program $< verify reset exit"
+	@if nc -z localhost 4444 2>/dev/null; then \
+		echo "OpenOCD server already running: flashing through it (port 4444)"; \
+		printf 'program $(abspath $<) verify reset\nexit\n' | nc -q 30 localhost 4444 \
+			| tr -d '\000' | grep -E 'Verified|Error|error|fail' ; \
+	else \
+		$(OPENOCD) $(OPENOCD_ARGS) -c "program $< verify reset exit"; \
+	fi
 
 openocd:
 	$(OPENOCD) $(OPENOCD_ARGS)

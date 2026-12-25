@@ -1,37 +1,30 @@
 /*
- * main.c — Milestone 2: blink the user LED (LD4 on PA5) with a busy-wait delay.
+ * main.c — Milestone 3: blink LD4 (PA5) and report over UART.
  *
- * Flow:
- *   1. Switch on GPIOA's clock (RCC_IOPENR).
- *   2. Make PA5 an output (GPIOA_MODER).
- *   3. Forever: toggle the LED (GPIOA_BSRR), then waste time in a loop.
+ * Open a terminal on the PC first:
+ *     picocom -b 115200 /dev/ttyACM0      (exit: Ctrl-A then Ctrl-X)
+ * then press the black RESET button (B2) to see the banner.
  *
- * The delay loop is deliberately crude. Its timing depends on the CPU
- * clock (12 MHz after reset) AND on how the compiler translates the loop
- * (-O0 vs -O2). Milestone 5 replaces it with a hardware timer.
+ * The delay is still a crude busy-wait loop; Milestone 5 replaces it with
+ * a hardware timer.
  */
 #include <stdint.h>
 #include "gpio.h"
+#include "uart.h"
 
 /* Kept from Milestone 1: proves Reset_Handler copied .data correctly. */
 volatile uint32_t magic = 0xC0FFEE42;
 
-/* Counts blinks so you can watch it in GDB: `p blink_count`. */
+/* Counts blinks: watch it in GDB (`p blink_count`) or in the terminal. */
 volatile uint32_t blink_count;
 
-/* Roughly how many loop iterations make ~0.5 s at 12 MHz with -O0.
- * Each iteration costs about a dozen instructions (load i, add, store,
- * compare, branch...), so 12,000,000 cycles/s / ~12 ≈ 1,000,000 per second.
- * This is an estimate: time 10 blinks and adjust it. */
+/* About 0.5 s at 12 MHz with -O0 (an estimate: see the Milestone 2 notes). */
 #define DELAY_COUNT  500000u
 
 static void delay(uint32_t count)
 {
-    /* `volatile` forces the compiler to keep every increment of i.
-     * Without it, -O2 sees a loop with no visible effect and deletes it,
-     * and then the LED toggles so fast it just looks dimly lit. */
     for (volatile uint32_t i = 0; i < count; i++) {
-        /* do nothing: just burn CPU cycles */
+        /* burn CPU cycles */
     }
 }
 
@@ -41,12 +34,21 @@ int main(void)
         while (1) { }   /* .data copy failed. Halt in GDB and you'll be here. */
     }
 
-    gpio_porta_enable();                        /* step 1: power on GPIOA */
-    gpio_set_mode(LED_PIN, GPIO_MODE_OUTPUT);   /* step 2: PA5 = output   */
+    gpio_porta_enable();
+    gpio_set_mode(LED_PIN, GPIO_MODE_OUTPUT);
 
-    while (1) {                                 /* step 3: blink forever  */
+    uart_init();
+    uart_puts("\n=== STM32C031 Morse transmitter ===\n");
+    uart_puts("Milestone 3: UART TX working\n");
+
+    while (1) {
         gpio_toggle(LED_PIN);
         blink_count++;
+
+        uart_puts("blink ");
+        uart_put_u32(blink_count);
+        uart_puts("\n");
+
         delay(DELAY_COUNT);
     }
 }

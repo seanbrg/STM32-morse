@@ -20,6 +20,7 @@
 
 void gpio_porta_enable(void);            /* turn on GPIOA's clock in RCC        */
 void gpio_set_mode(uint32_t pin, uint32_t mode);  /* mode = GPIO_MODE_*         */
+void gpio_set_af(uint32_t pin, uint32_t af);      /* af = 0..7, see datasheet   */
 void gpio_set(uint32_t pin);             /* drive pin HIGH                      */
 void gpio_clear(uint32_t pin);           /* drive pin LOW                       */
 void gpio_toggle(uint32_t pin);          /* flip pin                            */
